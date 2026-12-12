@@ -41,13 +41,21 @@ def _mock(address: str) -> TokenSnapshot:
 
 
 # ---------------------------------------------------------------- live mode
-BASE = "https://api.coingecko.com/api/v3/onchain/networks/solana"
+# Analyst/Pro keys must hit pro-api.coingecko.com (api.coingecko.com balas
+# HTTP 400 error 10010); demo keys hit api.coingecko.com. Uji live 12 Des 2026.
+BASES = (
+    ("https://pro-api.coingecko.com/api/v3/onchain/networks/solana",
+     "x-cg-pro-api-key"),
+    ("https://api.coingecko.com/api/v3/onchain/networks/solana",
+     "x-cg-demo-api-key"),
+)
+BASE = BASES[0][0]
 
 
-def _curl_json(url: str, key: str):
-    # Analyst plan keys use the pro header; demo keys the demo header.
-    # Try pro first, fall back to demo on 401/403.
-    for header in ("x-cg-pro-api-key", "x-cg-demo-api-key"):
+def _curl_json(path: str, key: str):
+    # path = suffix setelah .../networks/solana, mis. "/tokens/<addr>/pools"
+    for base, header in BASES:
+        url = base + path
         proc = subprocess.run(
             ["curl", "-sS", "-m", "30", "-w", "\n%{http_code}",
              "-H", "accept: application/json", "-H", f"{header}: {key}", url],
@@ -62,7 +70,7 @@ def _curl_json(url: str, key: str):
                 return json.loads(body)
             except json.JSONDecodeError:
                 raise ProviderError("Respons API bukan JSON valid.")
-        if code in ("401", "403") and header == "x-cg-pro-api-key":
+        if code in ("400", "401", "403") and header == "x-cg-pro-api-key":
             continue
         if code == "401":
             raise ProviderError("API key ditolak (401) — cek COINGECKO_API_KEY.")
@@ -82,10 +90,10 @@ def _f(v):
 
 
 def _live(address: str, key: str) -> TokenSnapshot:
-    token = _curl_json(f"{BASE}/tokens/{address}", key)
+    token = _curl_json(f"/tokens/{address}", key)
     attrs = token.get("data", {}).get("attributes", {})
 
-    pools = _curl_json(f"{BASE}/tokens/{address}/pools?page=1", key)
+    pools = _curl_json(f"/tokens/{address}/pools?page=1", key)
     pool_list = pools.get("data", []) or []
     pattrs = [p.get("attributes", {}) for p in pool_list]
     # Kalibrasi live 11 Des 2026 (GeckoTerminal publik, data sama):
@@ -123,7 +131,7 @@ def _live(address: str, key: str) -> TokenSnapshot:
 
     # Optional enrichment — absence must not kill the report (UNKNOWN checks).
     try:
-        info = _curl_json(f"{BASE}/tokens/{address}/info", key)
+        info = _curl_json(f"/tokens/{address}/info", key)
         ia = info.get("data", {}).get("attributes", {})
         snap.has_website = bool(ia.get("websites"))
         snap.has_socials = bool(
@@ -132,13 +140,25 @@ def _live(address: str, key: str) -> TokenSnapshot:
     except ProviderError:
         pass
     try:
-        holders = _curl_json(f"{BASE}/tokens/{address}/top_holders", key)
-        rows = holders.get("data", []) or []
-        pcts = [_f(r.get("attributes", {}).get("percentage")) for r in rows[:10]]
-        pcts = [p for p in pcts if p is not None]
+        holders = _curl_json(f"/tokens/{address}/top_holders", key)
+        # Bentuk asli API (uji live 12 Des 2026): data.attributes.holders[]
+        # dengan {rank,address,label,amount,percentage,value}. Holder berlabel
+        # LP/burn dikecualikan — pool likuiditas bukan pihak yang bisa dump
+        # (wSOL: LP 30,1% dari total top-10 59,6%; tanpa LP = 29,5%).
+        rows = holders.get("data", {}).get("attributes", {}).get("holders", []) or []
+        burn_addrs = {"11111111111111111111111111111111",
+                      "1nc1nerator11111111111111111111111111111111"}
+        pcts = []
+        for r in rows:
+            label = (r.get("label") or "").lower()
+            if "lp" in label or "burn" in label or r.get("address") in burn_addrs:
+                continue
+            p = _f(r.get("percentage"))
+            if p is not None:
+                pcts.append(p)
         if pcts:
-            snap.top10_holder_pct = sum(pcts)
-    except ProviderError:
+            snap.top10_holder_pct = sum(pcts[:10])
+    except Exception:
         pass
     _enrich_authorities(snap)
     return snap

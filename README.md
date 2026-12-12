@@ -94,16 +94,23 @@ pesan error yang jelas.
 ## Status & roadmap sebelum submit
 
 - [x] Kerangka agent + 9 cek + scoring + CLI + mock + live provider + tes
-- [ ] API key CoinGecko Analyst (klaim via form Long Tail, butuh profil Earn)
+- [x] API key CoinGecko Analyst diterima 11 Des 2026 (Analyst s.d. 31 Des 2026), disimpan di luar repo
 - [x] Kalibrasi live via GeckoTerminal publik (11 Des 2026): wSOL 95 🟢,
   BONK 85 🟢, token trending umur 2 hari 42 🔴. Perbaikan dari kalibrasi:
   likuiditas = total reserve semua pool, umur = pool tertua, sinyal
   transaksi dari pool bervolume tertinggi, mint/freeze authority dibaca
   langsung dari mint account via Solana public RPC. Data top-holder
   butuh API key (401 di endpoint publik) → UNKNOWN jujur sampai key ada.
-- [ ] Uji live CoinGecko API dengan key Analyst + data top-holder
-- [ ] Repo GitHub publik
-- [ ] Video demo ≤3 menit
+- [x] Uji live CoinGecko API dengan key Analyst (12 Des 2026): wSOL
+  100/100 🟢 (9/9 PASS, top-10 holder 28,1%), BONK 78/100 🟢 (top-10
+  40,4% → WARN konsentrasi; selisih dari 85 kemarin murni data holder
+  asli menggantikan UNKNOWN), token trending umur <1 hari CALYPSO
+  40/100 🔴 (turnover 90x, harga +3.387%/24 jam). Perbaikan dari uji
+  live: key Analyst/Pro wajib root URL `pro-api.coingecko.com` (root
+  biasa balas HTTP 400/10010), parsing `top_holders` sesuai bentuk asli
+  API, holder berlabel LP/burn dikecualikan dari konsentrasi.
+- [x] Repo GitHub publik: github.com/SandiMlna94/solguard-agent
+- [x] Video demo 79 detik (kinetic mograph, voiceover + caption)
 - [ ] Posting X tag @coingecko_api + @superteam
 
 > Skor adalah heuristik keamanan, bukan nasihat finansial.
